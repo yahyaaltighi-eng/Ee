@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منظومة الحضور والانصراف - مراقبة التربية والتعليم سلوق</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        :root {
+            --primary-color: #1a5f7a;
+            --secondary-color: #0081a7;
+            --accent-color: #fdfcdc;
+            --bg-light: #f4f7f6;
+            --text-dark: #2c3e50;
+            --font-family-base: 'Cairo', sans-serif;
+        }
+        
+        body {
+            background-color: var(--bg-light);
+            font-family: var(--font-family-base);
+            color: var(--text-dark);
+        }
+
+        /* UI Enhancements */
+        .main-card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            border: 1px solid rgba(0,0,0,0.05);
+            margin-bottom: 25px;
+        }
+
+        .header-title h2 { font-weight: 800; color: var(--primary-color); }
+        
+        .stats-box {
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            color: white;
+            padding: 15px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            transition: transform 0.3s;
+        }
+        .stats-box:hover { transform: translateY(-5px); }
+        .stats-box h3 { font-size: 2.2rem; font-weight: 800; margin: 0; }
+        .stats-box p { margin: 0; font-size: 0.95rem; opacity: 0.9; }
+
+        .table-container { overflow-x: auto; max-height: 65vh; border-radius: 8px; }
+        .table thead th {
+            position: sticky; top: 0;
+            background-color: var(--primary-color) !important;
+            color: white; font-weight: 700; z-index: 2; white-space: nowrap;
+        }
+        .table td { vertical-align: middle; white-space: nowrap; }
+
+        .day-cell {
+            cursor: pointer; text-align: center; font-weight: bold;
+            min-width: 35px; height: 35px; line-height: 35px;
+            padding: 0 !important; user-select: none; border-radius: 6px;
+            transition: all 0.2s; font-size: 1.1rem;
+        }
+        .day-cell:hover:not(.day-holiday) { transform: scale(1.1); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+
+        .day-present { background-color: #d1e7dd; color: #0f5132; }
+        .day-absent { background-color: #f8d7da; color: #842029; }
+        .day-excused { background-color: #fff3cd; color: #664d03; }
+        .day-holiday { background-color: #e9ecef; color: #6c757d; cursor: not-allowed; font-size: 0.9rem;}
+        
+        .row-disabled { background-color: #f8f9fa !important; color: #adb5bd; }
+        .row-disabled .day-cell { pointer-events: none; background-color: transparent; color: transparent; }
+
+        .btn { font-weight: 700; border-radius: 8px; padding: 8px 16px; letter-spacing: 0.5px; }
+        
+        /* Print Styles - Dynamic Page Orientation */
+        @media print {
+            body { background-color: white; font-family: 'Cairo', sans-serif !important; }
+            .no-print { display: none !important; }
+            #printArea, #printArea * { visibility: visible !important; position: static !important; }
+            #printArea { position: absolute; left: 0; top: 0; width: 100%; }
+            
+            .print-page { page-break-after: always; background: white; }
+            
+            /* Landscape Grid Styling */
+            .grid-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }
+            .grid-table th, .grid-table td { border: 2px solid #000; padding: 4px; font-weight: 700; color: #000; }
+            .grid-table th { background-color: #e9ecef !important; -webkit-print-color-adjust: exact; }
+            .grid-table td { height: 25px; }
+            .cell-name { min-width: 180px; text-align: right !important; padding-right: 10px !important; }
+            
+            /* Deduction Table Styling */
+            .deduction-table th { background-color: #e9ecef !important; color: #000 !important; font-weight: 800; border: 2px solid #000;}
+            .deduction-table td { border: 2px solid #000; color: #000; font-weight: 600; }
+
+            /* Referral Letter Styling */
+            .referral-letter { padding: 40px; font-size: 18px; color: #000; }
+            .ref-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #000; padding-bottom: 20px; margin-bottom: 30px; }
+            .ref-title { text-align: center; margin-bottom: 40px; }
+            .ref-table { width: 80%; margin: 0 auto 40px auto; border-collapse: collapse; text-align: center; }
+            .ref-table th, .ref-table td { border: 2px solid #000; padding: 15px; font-size: 20px; font-weight: bold; }
+        }
+    </style>
+    <style id="printOrientation"></style>
+</head>
+<body>
+
+<div class="container-fluid py-3 no-print">
+    <div class="main-card p-4">
+        <div class="row align-items-center">
+            <div class="col-md-5 d-flex align-items-center gap-3 header-title">
+                <svg width="65" height="65" viewBox="0 0 24 24" fill="none" stroke="var(--primary-color)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                </svg>
+                <div>
+                    <h2 class="mb-0">مراقبة التربية والتعليم سلوق</h2>
+                    <p class="text-muted mb-0 lead">منظومة الحضور والانصراف (الإصدار الاحترافي)</p>
+                </div>
+            </div>
+            
+            <div class="col-md-3">
+                <div class="form-floating">
+                    <input type="text" class="form-control fw-bold text-primary" id="schoolName" value="عبدالرحمن الغافقي" placeholder="اسم المدرسة">
+                    <label for="schoolName"><i class="fas fa-school"></i> اسم المدرسة</label>
+                </div>
+            </div>
+
+            <div class="col-md-4 mt-3 mt-md-0">
+                <div class="row g-2 justify-content-end">
+                     <div class="col-4">
+                        <div class="stats-box" style="background: linear-gradient(135deg, #1a5f7a, #0081a7);">
+                            <h3 id="totalTeachers">0</h3><p>المعلمين</p>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="stats-box" style="background: linear-gradient(135deg, #198754, #20c997);">
+                            <h3 id="todayPresent">0</h3><p>حضور اليوم</p>
+                        </div>
+                    </div>
+                     <div class="col-4">
+                        <div class="stats-box" style="background: linear-gradient(135deg, #dc3545, #f87171);">
+                            <h3 id="todayAbsent">0</h3><p>غياب اليوم</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-card p-4">
+        <div class="row g-3 mb-4 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label fw-bold">السنة</label>
+                <select id="yearSelect" class="form-select shadow-sm border-secondary" onchange="renderTable()"></select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">الشهر</label>
+                <select id="monthSelect" class="form-select shadow-sm border-secondary" onchange="renderTable()">
+                    <option value="0">يناير</option><option value="1">فبراير</option><option value="2">مارس</option>
+                    <option value="3">أبريل</option><option value="4">مايو</option><option value="5">يونيو</option>
+                    <option value="6">يوليو</option><option value="7">أغسطس</option><option value="8">سبتمبر</option>
+                    <option value="9">أكتوبر</option><option value="10">نوفمبر</option><option value="11">ديسمبر</option>
+                </select>
+            </div>
+             <div class="col-md-3">
+                <label class="form-label fw-bold">بحث</label>
+                <div class="input-group shadow-sm">
+                    <span class="input-group-text bg-white border-secondary"><i class="fas fa-search text-primary"></i></span>
+                    <input type="text" id="searchInput" class="form-control border-secondary" placeholder="ابحث عن معلم..." onkeyup="renderTable()">
+                </div>
+            </div>
+            
+            <div class="col-md-5 text-end">
+                <div class="d-flex flex-wrap gap-2 justify-content-end">
+                    <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#addTeacherModal">
+                        <i class="fas fa-user-plus"></i> إضافة
+                    </button>
+                    <div class="btn-group shadow-sm">
+                        <button type="button" class="btn btn-dark dropdown-toggle" data-bs-toggle="dropdown">
+                            <i class="fas fa-print"></i> طباعة التقارير
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item fw-bold" href="#" onclick="preparePrint('attendance')"><i class="fas fa-table text-primary"></i> كشف التمام الشهري (A4 أفقي)</a></li>
+                            <li><a class="dropdown-item fw-bold" href="#" onclick="preparePrint('referral')"><i class="fas fa-envelope-open-text text-success"></i> رسالة إحالة الغياب</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item fw-bold" href="#" onclick="preparePrint('deduction')"><i class="fas fa-file-invoice-dollar text-danger"></i> إخطار الخصم</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-container rounded-3 border border-secondary border-opacity-25">
+            <table class="table table-hover mb-0 table-striped" id="attendanceTable">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="printArea" class="d-none"></div>
+
+<div class="modal fade" id="addTeacherModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content font-cairo">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold">إضافة معلم جديد</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="addTeacherForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">الاسم الرباعي <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control form-control-lg" id="tName" required>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">الرقم الوطني</label>
+                            <input type="text" class="form-control" id="tNID">
+                        </div>
+                        <div class="col-md-6">
+                             <label class="form-label">الحالة</label>
+                            <select class="form-select" id="tStatus">
+                                <option value="مستمر" selected>مستمر</option>
+                                <option value="منقطع">منقطع</option>
+                                <option value="اجازة وضع">إجازة وضع</option>
+                                <option value="اجازة">إجازة</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label">المصرف</label><input type="text" class="form-control" id="tBank"></div>
+                        <div class="col-md-6"><label class="form-label">رقم الحساب</label><input type="text" class="form-control" id="tAcc"></div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-primary px-4" onclick="addTeacher()">حفظ</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const STORAGE_KEY = 'attendance_system_data_v3';
+    let teachers = [];
+    const fixedHolidays = ['12-24', '02-17', '05-01', '09-16'];
+
+    function loadData() {
+        const savedData = localStorage.getItem(STORAGE_KEY);
+        if (savedData) {
+            try { teachers = JSON.parse(savedData); } catch (e) { teachers = []; }
+        }
+    }
+
+    function saveData() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(teachers));
+        updateDashboard();
+    }
+
+    window.onload = () => {
+        loadData();
+        const d = new Date();
+        const yearSelect = document.getElementById('yearSelect');
+        for (let i = d.getFullYear() - 1; i <= d.getFullYear() + 1; i++) {
+            let opt = document.createElement('option');
+            opt.value = i; opt.text = i;
+            if (i === d.getFullYear()) opt.selected = true;
+            yearSelect.appendChild(opt);
+        }
+        document.getElementById('monthSelect').value = d.getMonth();
+        renderTable();
+    };
+
+    function getDaysInMonth(year, month) { return new Date(year, month + 1, 0).getDate(); }
+
+    function isHolidayOrWeekend(year, month, day) {
+        const date = new Date(year, month, day);
+        const dayOfWeek = date.getDay();
+        if (dayOfWeek === 5 || dayOfWeek === 6) return true; 
+        const mm = String(month + 1).padStart(2, '0');
+        const dd = String(day).padStart(2, '0');
+        return fixedHolidays.includes(`${mm}-${dd}`);
+    }
+
+    function updateDashboard() {
+        document.getElementById('totalTeachers').innerText = teachers.length;
+        const today = new Date();
+        const dateKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+        
+        if (parseInt(document.getElementById('yearSelect').value) === today.getFullYear() && 
+            parseInt(document.getElementById('monthSelect').value) === today.getMonth()) {
+            let present = 0, absent = 0;
+            teachers.forEach(t => {
+                if (t.status === 'مستمر') {
+                    const status = t.attendance[dateKey];
+                    if (status === 'P' || status === 'E') present++;
+                    if (status === 'A') absent++;
+                }
+            });
+            document.getElementById('todayPresent').innerText = present;
+            document.getElementById('todayAbsent').innerText = absent;
+        }
+    }
+
+    function renderTable() {
+        const year = parseInt(document.getElementById('yearSelect').value);
+        const month = parseInt(document.getElementById('monthSelect').value);
+        const daysInMonth = getDaysInMonth(year, month);
+        const searchQuery = document.getElementById('searchInput').value.toLowerCase();
+        
+        let thead = `<tr><th style="min-width: 220px;" class="ps-4">اسم المعلم</th><th style="width: 130px;">الحالة</th>`;
+        for (let i = 1; i <= daysInMonth; i++) { thead += `<th>${i}</th>`; }
+        thead += `<th>حضور</th><th>غياب</th></tr>`;
+        document.getElementById('tableHead').innerHTML = thead;
+
+        let tbody = '';
+        teachers.forEach((t, index) => {
+            if (searchQuery && !t.name.toLowerCase().includes(searchQuery)) return;
+            const isInactive = t.status !== 'مستمر';
+            tbody += `<tr class="${isInactive ? 'row-disabled' : ''}">
+                <td class="fw-bold ps-4">${t.name}</td>
+                <td>
+                    <select class="form-select form-select-sm fw-bold ${t.status==='مستمر'?'text-success':(t.status==='منقطع'?'text-danger':'text-warning')}" onchange="updateStatus(${index}, this.value)">
+                        <option value="مستمر" ${t.status==='مستمر'?'selected':''}>مستمر</option>
+                        <option value="منقطع" ${t.status==='منقطع'?'selected':''}>منقطع</option>
+                        <option value="اجازة وضع" ${t.status==='اجازة وضع'?'selected':''}>إجازة وضع</option>
+                        <option value="اجازة" ${t.status==='اجازة'?'selected':''}>إجازة</option>
+                    </select>
+                </td>`;
+            
+            let pDays = 0, aDays = 0;
+            for (let i = 1; i <= daysInMonth; i++) {
+                const isOff = isHolidayOrWeekend(year, month, i);
+                const recordKey = `${year}-${month}-${i}`;
+                
+                if (isInactive) {
+                    tbody += `<td><div class="day-cell"></div></td>`;
+                } else if (isOff) {
+                    tbody += `<td><div class="day-cell day-holiday">ع</div></td>`;
+                    pDays++;
+                } else {
+                    let val = t.attendance[recordKey];
+                    let display = val === 'P' ? '✓' : (val === 'A' ? '✗' : (val === 'E' ? 'م' : '·'));
+                    let cellClass = val === 'P' ? 'day-present' : (val === 'A' ? 'day-absent' : (val === 'E' ? 'day-excused' : 'bg-white border'));
+                    if (val === 'P' || val === 'E') pDays++;
+                    if (val === 'A') aDays++;
+                    tbody += `<td><div class="day-cell ${cellClass}" onclick="toggleAttendance(${index}, '${recordKey}')">${display}</div></td>`;
+                }
+            }
+            if (isInactive) { pDays = 0; aDays = 0; }
+            tbody += `<td class="fw-bold text-success bg-success bg-opacity-10">${pDays}</td>
+                      <td class="fw-bold text-danger bg-danger bg-opacity-10">${aDays}</td></tr>`;
+        });
+        document.getElementById('tableBody').innerHTML = tbody;
+        updateDashboard();
+    }
+
+    function toggleAttendance(tIndex, dateKey) {
+        let t = teachers[tIndex];
+        let current = t.attendance[dateKey];
+        if (!current) t.attendance[dateKey] = 'P';
+        else if (current === 'P') t.attendance[dateKey] = 'A';
+        else if (current === 'A') t.attendance[dateKey] = 'E';
+        else delete t.attendance[dateKey];
+        saveData(); renderTable();
+    }
+
+    function addTeacher() {
+        const nameInput = document.getElementById('tName');
+        if (!nameInput.value.trim()) return;
+        teachers.push({
+            name: nameInput.value.trim(), nid: document.getElementById('tNID').value,
+            bank: document.getElementById('tBank').value, acc: document.getElementById('tAcc').value,
+            status: document.getElementById('tStatus').value, attendance: {}
+        });
+        saveData(); document.getElementById('addTeacherForm').reset();
+        bootstrap.Modal.getInstance(document.getElementById('addTeacherModal')).hide();
+        renderTable();
+    }
+
+    function updateStatus(index, newStatus) {
+        teachers[index].status = newStatus;
+        saveData(); renderTable();
+    }
+
+    // --- نظام الطباعة المتقدم ---
+    function preparePrint(type) {
+        const year = document.getElementById('yearSelect').value;
+        const monthSelect = document.getElementById('monthSelect');
+        const monthText = monthSelect.options[monthSelect.selectedIndex].text;
+        const monthIndex = parseInt(monthSelect.value);
+        const daysInMonth = getDaysInMonth(year, monthIndex);
+        const schoolName = document.getElementById('schoolName').value || '....................';
+        
+        let printHtml = '';
+        const orientationStyle = document.getElementById('printOrientation');
+
+        // 1. كشف التمام الشهري (أفقي A4)
+        if (type === 'attendance') {
+            orientationStyle.innerHTML = '@page { size: A4 landscape; margin: 10mm; }';
+            
+            printHtml += `<div class="print-page">
+                <div style="text-align: center; margin-bottom: 15px;">
+                   <h4 style="margin: 0; font-weight: bold;">وزارة التربية والتعليم</h4>
+                   <h4 style="margin: 5px 0; font-weight: bold;">مراقبة التربية والتعليم سلوق</h4>
+                   <h3 style="margin: 10px 0; background: #f8f9fa; display: inline-block; padding: 10px 30px; border: 2px solid #000; border-radius: 5px;">
+                      كشف التمام الشهري عن شهر ${monthText} ${year} &nbsp;&nbsp;|&nbsp;&nbsp; مدرسة ${schoolName}
+                   </h3>
+                </div>
+                <table class="grid-table">
+                    <thead>
+                        <tr>
+                            <th rowspan="2" style="width: 3%;">م</th>
+                            <th rowspan="2" class="cell-name">الاسم</th>
+                            <th colspan="${daysInMonth}">عدد أيام الشهر</th>
+                            <th rowspan="2" style="width: 4%;">حضور</th>
+                            <th rowspan="2" style="width: 4%;">غياب</th>
+                            <th rowspan="2" style="width: 8%;">ملاحظة</th>
+                        </tr>
+                        <tr>`;
+            
+            // إضافة الأيام من 1 إلى نهاية الشهر
+            for (let d = 1; d <= daysInMonth; d++) { printHtml += `<th>${d}</th>`; }
+            printHtml += `</tr></thead><tbody>`;
+            
+            teachers.forEach((t, i) => {
+                printHtml += `<tr><td>${i+1}</td><td class="cell-name">${t.name}</td>`;
+                let pDays = 0, aDays = 0;
+                
+                for (let d = 1; d <= daysInMonth; d++) {
+                    if(t.status !== 'مستمر') {
+                        printHtml += `<td>-</td>`;
+                    } else {
+                        const isOff = isHolidayOrWeekend(year, monthIndex, d);
+                        let val = t.attendance[`${year}-${monthIndex}-${d}`];
+                        let mark = '';
+                        if (isOff) { mark = 'ع'; pDays++; }
+                        else if (val === 'P' || val === 'E') { mark = ''; pDays++; } // خلو الخلية يعني حضور في الكشوفات الرسمية
+                        else if (val === 'A') { mark = 'غ'; aDays++; }
+                        printHtml += `<td>${mark}</td>`;
+                    }
+                }
+                
+                let note = t.status === 'مستمر' ? '' : t.status;
+                if(t.status !== 'مستمر') { pDays = 0; aDays = 0; }
+                printHtml += `<td style="font-weight: bold;">${pDays}</td><td style="font-weight: bold;">${aDays}</td><td>${note}</td></tr>`;
+            });
+
+            printHtml += `</tbody></table>
+                <div style="margin-top: 30px; display: flex; justify-content: space-between; font-weight: bold; font-size: 16px;">
+                    <div>يعتمد مدير المدرسة:<br><br>التوقيع: ..........................</div>
+                    <div>الختم:<br><br></div>
+                </div>
+            </div>`;
+        } 
+        // 2. رسالة إحالة الغياب (الغلاف)
+        else if (type === 'referral') {
+            orientationStyle.innerHTML = '@page { size: A4 portrait; margin: 20mm; }';
+            
+            // حساب الإحصائيات
+            let countPresent = 0, countAbsent = 0, countDiscontinued = 0;
+            teachers.forEach(t => {
+                if (t.status === 'مستمر') countPresent++;
+                else if (t.status === 'منقطع') countDiscontinued++;
+                else if (t.status === 'اجازة' || t.status === 'اجازة وضع') countAbsent++;
+            });
+
+            printHtml += `<div class="print-page referral-letter">
+                <div class="ref-header">
+                     <div style="text-align: right; line-height: 1.6;">
+                         <h3 style="margin: 0; font-weight: 800;">دولة ليبيا</h3>
+                         <h3 style="margin: 0; font-weight: 800;">وزارة التربية والتعليم</h3>
+                         <h3 style="margin: 0; font-weight: 800;">مراقبة التربية والتعليم سلوق</h3>
+                         <h3 style="margin: 0; font-weight: 800;">مدرسة ${schoolName}</h3>
+                     </div>
+                     <div style="width: 120px; height: 120px; border: 3px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 14px; text-align: center;">
+                        مكان<br>الشعار
+                     </div>
+                </div>
+                
+                <div class="ref-title">
+                    <h2 style="display: inline-block; border-bottom: 2px solid #000; padding-bottom: 5px; font-weight: 800;">الموضوع - إحالة التمام الشهري</h2>
+                </div>
+                
+                <p style="text-align: left; margin-bottom: 40px; font-weight: bold;">الموافق: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/ 202 م</p>
+                
+                <h3 style="margin-bottom: 20px; font-weight: 800;">السيد المحترم / مدير مكتب الشؤون الإدارية والمالية بالمراقبة</h3>
+                <h3 style="margin-bottom: 30px; font-weight: bold;">بعد التحية،،،</h3>
+                
+                <h3 style="line-height: 2; text-align: justify; margin-bottom: 50px; font-weight: 600;">
+                    نحيل إليكم التمام الشهري (حضور/غياب) وذلك عن شهر <strong style="text-decoration: underline;">${monthText}</strong> لسنة <strong style="text-decoration: underline;">${year}</strong> للعاملين بمدرسة <strong style="text-decoration: underline;">${schoolName}</strong>.
+                </h3>
+
+                <table class="ref-table">
+                     <tr>
+                         <td>عدد الحضور<br><span style="font-size: 28px; display: block; margin-top: 10px;">${countPresent}</span></td>
+                         <td>عدد الغياب والإجازات<br><span style="font-size: 28px; display: block; margin-top: 10px;">${countAbsent}</span></td>
+                         <td>عدد الانقطاع<br><span style="font-size: 28px; display: block; margin-top: 10px;">${countDiscontinued}</span></td>
+                     </tr>
+                </table>
+
+                <h3 style="text-align: center; margin-bottom: 30px; font-weight: bold;">لاتخاذ إجراءاتكم بالخصوص</h3>
+                <h3 style="text-align: center; margin-bottom: 80px; font-weight: bold;">والسلام عليكم ورحمة الله وبركاته</h3>
+
+                <div style="text-align: left; margin-left: 10%;">
+                    <h3 style="font-weight: 800;">يعتمد مدير المدرسة</h3>
+                    <p style="margin-top: 40px; font-weight: bold;">التوقيع: .........................................</p>
+                </div>
+            </div>`;
+        }
+        // 3. إخطار الخصم
+        else if (type === 'deduction') {
+            orientationStyle.innerHTML = '@page { size: A4 portrait; margin: 15mm; }';
+            printHtml += `<div class="print-page">
+                <div style="text-align: center; margin-bottom: 30px; border-bottom: 2px solid #000; padding-bottom: 20px;">
+                    <h3 style="font-weight: bold;">مراقبة التربية والتعليم سلوق</h3>
+                    <h4 style="font-weight: bold; margin-top: 10px;">كشف غياب لإجراء الخصم - مدرسة ${schoolName}</h4>
+                    <p style="margin-top: 10px; font-weight: bold;">عن شهر: ${monthText} ${year}</p>
+                </div>
+                <table class="table deduction-table text-center" style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr>
+                            <th>ت</th><th>الاسم الرباعي</th><th>الرقم الوطني</th><th>المصرف</th><th>رقم الحساب</th><th>أيام الغياب</th>
+                        </tr>
+                    </thead><tbody>`;
+            
+            let counter = 1, hasData = false;
+            teachers.forEach(t => {
+                if(t.status === 'مستمر') {
+                    let aDays = 0;
+                    for (let d = 1; d <= daysInMonth; d++) {
+                        if (!isHolidayOrWeekend(year, monthIndex, d) && t.attendance[`${year}-${monthIndex}-${d}`] === 'A') aDays++;
+                    }
+                    if (aDays > 0) {
+                        hasData = true;
+                        printHtml += `<tr>
+                            <td>${counter++}</td><td style="text-align: right; padding-right: 10px;">${t.name}</td>
+                            <td>${t.nid || '-'}</td><td>${t.bank || '-'}</td><td>${t.acc || '-'}</td>
+                            <td style="font-weight: 900; font-size: 18px;">${aDays}</td>
+                        </tr>`;
+                    }
+                }
+            });
+
+            if(!hasData) printHtml += `<tr><td colspan="6" style="padding: 20px; font-weight: bold;">لا يوجد أيام غياب مسجلة هذا الشهر.</td></tr>`;
+            
+            printHtml += `</tbody></table>
+            <div style="margin-top: 60px; padding-left: 50px; font-family: 'Cairo';">
+                <h4 style="font-weight: bold;">يعتمد، مدير المدرسة</h4>
+                <p style="margin-top: 30px;">التوقيع والختم: .........................................</p>
+            </div></div>`;
+        }
+
+        const printArea = document.getElementById('printArea');
+        printArea.innerHTML = printHtml;
+        printArea.classList.remove('d-none');
+        
+        // إعطاء المتصفح لحظة لتطبيق الـ CSS الخاص بالطباعة
+        setTimeout(() => {
+            window.print();
+            setTimeout(() => { printArea.classList.add('d-none'); }, 500);
+        }, 100);
+    }
+</script>
+</body>
+</html>
